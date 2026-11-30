@@ -15,13 +15,13 @@ const worlds = [
 
 function makePlanetTexture(base, seed) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 256;
+  canvas.width = 256; canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = base; ctx.fillRect(0,0,512,256);
+  ctx.fillStyle = base; ctx.fillRect(0,0,256,128);
   let n = seed;
-  for (let i=0;i<1800;i++) {
+  for (let i=0;i<650;i++) {
     n = (n * 1664525 + 1013904223) % 4294967296;
-    const x = (n / 4294967296) * 512;
+    const x = (n / 4294967296) * 128;
     n = (n * 1664525 + 1013904223) % 4294967296;
     const y = (n / 4294967296) * 256;
     const w = 8 + (n % 70), h = 2 + (n % 12);
@@ -33,16 +33,18 @@ function makePlanetTexture(base, seed) {
 
 function Universe({ selected, setSelected, playing, speed }) {
   const host = useRef(null);
+  const [renderError, setRenderError] = useState(false);
   const api = useRef(null);
   useEffect(() => {
     const el = host.current;
     if (!el) return;
+    try {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#050812');
     const camera = new THREE.PerspectiveCamera(45, el.clientWidth/el.clientHeight, 0.1, 500);
     camera.position.set(0, 24, 42);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
     renderer.setSize(el.clientWidth, el.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     el.appendChild(renderer.domElement);
@@ -52,13 +54,13 @@ function Universe({ selected, setSelected, playing, speed }) {
     controls.maxPolarAngle = Math.PI * 0.49;
     scene.add(new THREE.AmbientLight(0x8094c2, 1.1));
     const sunLight = new THREE.PointLight(0xffffff, 3.5, 180); scene.add(sunLight);
-    const sun = new THREE.Mesh(new THREE.SphereGeometry(2.2, 40, 32), new THREE.MeshBasicMaterial({ color:0xffc66d }));
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(2.2, 24, 18), new THREE.MeshBasicMaterial({ color:0xffc66d }));
     scene.add(sun);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(2.7, 32, 24), new THREE.MeshBasicMaterial({ color:0xffa43b, transparent:true, opacity:.12 }));
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(2.7, 20, 14), new THREE.MeshBasicMaterial({ color:0xffa43b, transparent:true, opacity:.12 }));
     scene.add(glow);
     const starsGeo = new THREE.BufferGeometry();
     const positions = [];
-    for(let i=0;i<1800;i++) {
+    for(let i=0;i<850;i++) {
       const r=65+Math.random()*100, a=Math.random()*Math.PI*2, y=(Math.random()-.5)*100;
       positions.push(Math.cos(a)*r,y,Math.sin(a)*r);
     }
@@ -68,7 +70,7 @@ function Universe({ selected, setSelected, playing, speed }) {
     const planetObjects = worlds.map((p,i) => {
       const pivot = new THREE.Group(); scene.add(pivot);
       const material = new THREE.MeshStandardMaterial({ map:makePlanetTexture(p.color, i+7), roughness:.92, metalness:.02 });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(p.size, 36, 28), material);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(p.size, 20, 16), material);
       mesh.position.x = p.orbit; pivot.add(mesh);
       if (p.name==='Saturn') {
         const ring = new THREE.Mesh(new THREE.RingGeometry(1.45,2.35,80), new THREE.MeshBasicMaterial({color:0xcbb98f,side:THREE.DoubleSide,transparent:true,opacity:.72}));
@@ -103,11 +105,15 @@ function Universe({ selected, setSelected, playing, speed }) {
     const resize=()=>{
       const w=el.clientWidth,h=el.clientHeight;
       camera.aspect=w/h; camera.updateProjectionMatrix(); renderer.setSize(w,h);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1));
     };
     const observer=new ResizeObserver(resize); observer.observe(el);
     api.current={camera,controls,playing,speed,planetObjects};
-    return ()=>{ cancelAnimationFrame(raf); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown',onClick); controls.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); };
+    return ()=>{ cancelAnimationFrame(raf); observer.disconnect(); renderer.domElement.removeEventListener('pointerdown',onClick); controls.dispose(); renderer.dispose(); if (renderer.domElement.parentNode === el) el.removeChild(renderer.domElement); };
+    } catch (error) {
+      console.error('COSMONIX WebGL initialization failed:', error);
+      setRenderError(true);
+    }
   }, []);
   useEffect(()=>{ if(api.current){api.current.playing=playing;api.current.speed=speed;} },[playing,speed]);
   useEffect(()=>{
@@ -116,7 +122,7 @@ function Universe({ selected, setSelected, playing, speed }) {
     const obj=api.current.planetObjects[worlds.indexOf(item)];
     if(obj){ const v=obj.mesh.getWorldPosition(new THREE.Vector3()); api.current.controls.target.set(v.x,0,v.z); }
   },[selected]);
-  return <div className="universe-canvas" ref={host}><div className="canvas-hint">DRAG TO ORBIT · PINCH TO ZOOM · TAP A PLANET</div><div className="sun-label">☀ SOL</div></div>;
+  return <div className={'universe-canvas '+(renderError?'render-fallback':'')} ref={host}>{renderError && <div className="render-message"><div className="fallback-solar">☀</div><strong>3D VIEW UNAVAILABLE</strong><span>Your browser could not start WebGL. The planet explorer below is still available.</span><button onClick={()=>window.location.reload()}>RETRY 3D VIEW</button></div>}<div className="canvas-hint">{renderError?'COSMONIX PLANET EXPLORER':'DRAG TO ORBIT · PINCH TO ZOOM · TAP A PLANET'}</div>{!renderError && <div className="sun-label">☀ SOL</div>}</div>
 }
 
 export default function App() {
