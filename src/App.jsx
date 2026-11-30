@@ -21,9 +21,9 @@ function makePlanetTexture(base, seed) {
   let n = seed;
   for (let i=0;i<650;i++) {
     n = (n * 1664525 + 1013904223) % 4294967296;
-    const x = (n / 4294967296) * 128;
+    const x = (n / 4294967296) * 256;
     n = (n * 1664525 + 1013904223) % 4294967296;
-    const y = (n / 4294967296) * 256;
+    const y = (n / 4294967296) * 128;
     const w = 8 + (n % 70), h = 2 + (n % 12);
     ctx.fillStyle = i%3===0 ? 'rgba(255,255,255,.12)' : 'rgba(12,20,35,.10)';
     ctx.beginPath(); ctx.ellipse(x,y,w,h,0,0,Math.PI*2); ctx.fill();
